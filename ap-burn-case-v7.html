@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AP A&P · Burn Patient Case · v7</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; min-height: 100vh; }
+textarea, button, input { font-family: system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const { useState } = React;
+
+const TIERS = [
+  { id: 1, sublabel: "Foundation Check", scaffold: "High Scaffold", scaffoldColor: "#4ade80", icon: "📋", fourCID: "Part-Task Practice", intro: "You are a first responder. A 34-year-old arrives with partial-thickness burns covering their left forearm and hand.", metaLabel: "TIER 1 · FOUNDATION CHECK", metaDesc: "Part-task practice — isolating one concept before students apply it in context." },
+  { id: 2, sublabel: "Skill Demonstration", scaffold: "High-Moderate Scaffold", scaffoldColor: "#a3e635", icon: "🔬", fourCID: "Procedural Information + Part-Task Practice", intro: "Your patient — the same 34-year-old from Tier 1 — now has blistering, intense pain, and redness on their forearm. The wound is moist and they can feel light touch. No charring is visible.", metaLabel: "TIER 2 · SKILL DEMONSTRATION", metaDesc: "Procedural information made active — student applies clinical classification using a tool, not recall." },
+  { id: 3, sublabel: "Clinical Reasoning", scaffold: "Moderate Scaffold", scaffoldColor: "#facc15", icon: "🏥", fourCID: "Supportive Information + Whole Task", intro: "Two hours after your initial assessment, your patient's blood pressure has dropped and heart rate is elevated. Connect the tissue damage you identified to these systemic effects.", metaLabel: "TIER 3 · CLINICAL REASONING", metaDesc: "Whole-task attempt with scaffolding still present — student constructs a clinical reasoning chain." },
+  { id: 4, sublabel: "Professional Task", scaffold: "Low Scaffold", scaffoldColor: "#f87171", icon: "🩺", fourCID: "Whole Task (No Scaffold)", intro: "Your shift is ending. The same patient — now two hours post-burn — is being handed off to the next nurse. Write a handoff note explaining the tissue-level mechanisms driving their systemic changes.", metaLabel: "TIER 4 · PROFESSIONAL TASK", metaDesc: "Whole task, no scaffold — student performs a task a CNA or medical assistant does on every shift." }
+];
+
+const LAYERS = [
+  { id: 0, name: "Stratum Corneum", desc: "Dead keratinized cells — primary waterproof barrier", lightBg: "#fef9c3", lightBorder: "#fbbf24" },
+  { id: 1, name: "Epidermis (living layers)", desc: "Keratinocytes, melanocytes — regenerates from stratum basale", lightBg: "#fef3c7", lightBorder: "#f59e0b" },
+  { id: 2, name: "Papillary Dermis", desc: "Loose areolar CT — capillary loops, nerve endings survive here", lightBg: "#fee2e2", lightBorder: "#f87171" },
+  { id: 3, name: "Reticular Dermis", desc: "Dense irregular CT — collagen, sweat glands, hair follicles", lightBg: "#fce7f3", lightBorder: "#ec4899" },
+  { id: 4, name: "Hypodermis", desc: "Adipose & areolar CT — insulation, anchors skin to muscle", lightBg: "#ede9fe", lightBorder: "#a78bfa" },
+];
+
+const WRONG_HINTS = {
+  0: "You marked only the stratum corneum. But blisters form when fluid accumulates between the epidermis and dermis — meaning living epidermal layers are involved. Look deeper.",
+  1: "You marked the epidermis as the boundary. The patient can feel light touch. Touch receptors sit in the papillary dermis — if those nerve endings are responding, that layer is within the burn zone.",
+  3: "You marked the reticular dermis. Key cue: the patient can feel light touch. Nerve endings in the reticular dermis are intact. When nerves respond, the layer survived. The boundary falls above this.",
+  4: "You marked the hypodermis — that is a full-thickness burn. You would see charring, leathery texture, and no pain (nerve destruction). Pain and capillary refill here mean the damage is much shallower.",
+};
+
+const CORRECT_BOUNDARY = 2;
+
+const btn = (active) => ({ padding: "10px 20px", borderRadius: "6px", border: "none", background: active ? "#1e40af" : "#d1d5db", color: active ? "white" : "#9ca3af", cursor: active ? "pointer" : "not-allowed", fontSize: "14px", fontWeight: "600" });
+const ghostBtn = { padding: "10px 16px", borderRadius: "6px", border: "1px solid #e2e8f0", background: "white", color: "#475569", cursor: "pointer", fontSize: "14px", fontWeight: "500" };
+const infoBox = (bg, border) => ({ padding: "14px 16px", background: bg, borderRadius: "8px", border: "1px solid " + border, marginBottom: "12px" });
+const taStyle = { width: "100%", minHeight: "120px", padding: "12px", borderRadius: "8px", border: "1.5px solid #d1d5db", fontSize: "14px", lineHeight: "1.6", color: "#1f2937", background: "#fff", resize: "vertical", outline: "none", display: "block" };
+const qStyle = { fontSize: "16px", lineHeight: "1.65", color: "#1f2937", marginBottom: "16px", fontFamily: "Georgia, serif" };
+
+const e = React.createElement;
+
+function MetaBadge({ tier }) {
+  return e("div", { style: { marginTop: "20px", padding: "12px 14px", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: "8px" } },
+    e("p", { style: { margin: "0 0 3px 0", fontSize: "11px", fontFamily: "monospace", color: "#64748b", letterSpacing: "0.1em", textTransform: "uppercase" } }, "Demo Context · " + tier.metaLabel),
+    e("p", { style: { margin: 0, fontSize: "12px", color: "#475569", lineHeight: "1.5" } }, "4CID: ", e("strong", null, tier.fourCID), " — " + tier.metaDesc)
+  );
+}
+
+function Tier1({ onComplete, tier }) {
+  const [selected, setSelected] = useState(null);
+  const [revealed, setRevealed] = useState(false);
+  const options = [
+    { id: "a", text: "Melanin loss leading to UV sensitivity" },
+    { id: "b", text: "Fluid loss through the damaged barrier disrupting homeostasis" },
+    { id: "c", text: "Reduced keratin production slowing future wound healing" },
+    { id: "d", text: "Loss of sebaceous gland function causing skin dryness" },
+  ];
+  const correct = "b";
+  return e("div", null,
+    e("p", { style: qStyle }, "The burn has destroyed the epidermis and damaged the upper dermis. Which immediate physiological risk is most critical to address in the first hour?"),
+    e("div", { style: { display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" } },
+      options.map(opt => {
+        let bg = "#f9fafb", bdr = "#e5e7eb", col = "#374151";
+        if (revealed) { if (opt.id === correct) { bg = "#f0fdf4"; bdr = "#4ade80"; col = "#166534"; } else if (opt.id === selected) { bg = "#fef2f2"; bdr = "#f87171"; col = "#991b1b"; } }
+        else if (opt.id === selected) { bg = "#eff6ff"; bdr = "#3b82f6"; col = "#1d4ed8"; }
+        return e("button", { key: opt.id, onClick: () => !revealed && setSelected(opt.id), style: { padding: "11px 14px", borderRadius: "8px", border: "1.5px solid " + bdr, background: bg, color: col, cursor: revealed ? "default" : "pointer", textAlign: "left", fontSize: "14px", lineHeight: "1.5", display: "flex", gap: "10px" } },
+          e("span", { style: { fontFamily: "monospace", fontWeight: "600", minWidth: "18px" } }, opt.id.toUpperCase() + "."), opt.text);
+      })
+    ),
+    !revealed
+      ? e("button", { onClick: () => selected && setRevealed(true), disabled: !selected, style: btn(!!selected) }, "Check Answer")
+      : e("div", null,
+          e("div", { style: infoBox("#eff6ff", "#bfdbfe") },
+            e("p", { style: { fontSize: "13px", color: "#1e40af", lineHeight: "1.6", margin: 0 } },
+              e("strong", null, "Why this matters clinically: "),
+              "The skin's barrier function prevents transcutaneous fluid loss. When the epidermis and dermis are compromised, plasma leaks from damaged capillaries and evaporation accelerates — rapidly shifting fluid balance, blood volume, and electrolyte concentrations.")),
+          e("button", { onClick: onComplete, style: btn(true) }, "Continue to Tier 2 →")),
+    e(MetaBadge, { tier })
+  );
+}
+
+function Tier2({ onComplete, tier }) {
+  const [boundary, setBoundary] = useState(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const isCorrect = boundary === CORRECT_BOUNDARY;
+  const wrongHint = confirmed && !isCorrect && boundary !== null ? WRONG_HINTS[boundary] : null;
+  return e("div", null,
+    e("p", { style: qStyle }, "Based on the clinical presentation, mark where the burn damage stops. Click the deepest layer you think is affected."),
+    e("div", { style: { background: "#0f172a", borderRadius: "8px", padding: "12px 14px", marginBottom: "16px" } },
+      e("p", { style: { margin: "0 0 8px 0", fontSize: "11px", fontFamily: "monospace", color: "#94a3b8", letterSpacing: "0.08em", textTransform: "uppercase" } }, "Clinical Presentation"),
+      ["🔴 Intense pain — patient can feel light touch", "💧 Moist, blistering wound surface", "🔥 Redness extending below the surface", "✅ No charring, no leathery texture", "⚡ Capillary refill present in wound bed"]
+        .map((cue, i) => e("p", { key: i, style: { margin: "0 0 3px 0", fontSize: "13px", color: "#e2e8f0" } }, cue))
+    ),
+    e("div", { style: { background: "#0f172a", borderRadius: "10px", padding: "14px", marginBottom: "14px" } },
+      e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" } },
+        e("p", { style: { margin: 0, fontSize: "11px", fontFamily: "monospace", color: "#94a3b8", letterSpacing: "0.08em", textTransform: "uppercase" } }, "Skin Cross-Section"),
+        !confirmed && e("p", { style: { margin: 0, fontSize: "11px", fontFamily: "monospace", color: "#60a5fa" } }, "Click the deepest damaged layer")),
+      e("div", { style: { display: "flex", flexDirection: "column", gap: "3px" } },
+        LAYERS.map((layer, i) => {
+          const isDamaged = boundary !== null && i <= boundary;
+          const isSelected = boundary === i;
+          const revDmg = confirmed && i <= CORRECT_BOUNDARY;
+          let bg = confirmed ? (revDmg ? layer.lightBg : "#1e293b") : (isDamaged ? layer.lightBg : "#1e293b");
+          let bdr = confirmed ? (revDmg ? layer.lightBorder : "#334155") : (isDamaged ? layer.lightBorder : "#334155");
+          let nc = confirmed ? (revDmg ? "#1f2937" : "#64748b") : (isDamaged ? "#1f2937" : "#94a3b8");
+          return e("div", { key: layer.id, onClick: () => !confirmed && setBoundary(i), style: { padding: "11px 14px", borderRadius: "6px", border: "1.5px solid " + bdr, background: bg, cursor: confirmed ? "default" : "pointer", position: "relative", outline: isSelected && !confirmed ? "2px solid #3b82f6" : "none", outlineOffset: "-1px" } },
+            e("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" } },
+              e("div", null,
+                e("p", { style: { margin: 0, fontSize: "13px", fontWeight: "700", color: nc } },
+                  confirmed ? layer.name : "Layer " + (i + 1),
+                  isSelected && !confirmed && e("span", { style: { fontSize: "11px", color: "#3b82f6", fontWeight: "400", marginLeft: "8px", fontFamily: "monospace" } }, "← YOUR MARK")),
+                confirmed && e("p", { style: { margin: "2px 0 0 0", fontSize: "12px", color: revDmg ? "#374151" : "#475569" } }, layer.desc)),
+              confirmed && e("span", { style: { fontSize: "11px", fontFamily: "monospace", fontWeight: "700", padding: "2px 8px", borderRadius: "10px", background: revDmg ? "#fee2e2" : "#dcfce7", color: revDmg ? "#dc2626" : "#16a34a" } }, revDmg ? "🔥 DAMAGED" : "✓ INTACT")),
+            confirmed && i === CORRECT_BOUNDARY && e("div", { style: { position: "absolute", bottom: "-2px", left: "14px", right: "14px", height: "2px", background: "#f87171", borderRadius: "1px" } })
+          );
+        })
+      ),
+      confirmed && e("div", { style: { marginTop: "8px", display: "flex", alignItems: "center", gap: "6px" } },
+        e("div", { style: { width: "16px", height: "2px", background: "#f87171" } }),
+        e("span", { style: { fontSize: "11px", color: "#94a3b8", fontFamily: "monospace" } }, "Damage boundary"))
+    ),
+    !confirmed
+      ? e("div", { style: { display: "flex", gap: "10px" } },
+          e("button", { onClick: () => boundary !== null && setConfirmed(true), disabled: boundary === null, style: btn(boundary !== null) }, "Confirm Boundary"),
+          boundary !== null && e("button", { onClick: () => setBoundary(null), style: ghostBtn }, "Reset"))
+      : e("div", null,
+          e("div", { style: infoBox(isCorrect ? "#f0fdf4" : "#fef2f2", isCorrect ? "#bbf7d0" : "#fecaca") },
+            e("p", { style: { fontSize: "13px", color: isCorrect ? "#166534" : "#991b1b", margin: 0, lineHeight: "1.6" } },
+              isCorrect
+                ? e("span", null, e("strong", null, "Correct. "), "Partial-thickness burns destroy the stratum corneum and living epidermis and damage the papillary dermis — but the reticular dermis stays intact. That intact reticular layer is why this burn is painful (nerve endings survive) and why regeneration is possible.")
+                : e("span", null, e("strong", null, "Not quite. "), wrongHint))),
+          isCorrect
+            ? e("button", { onClick: onComplete, style: btn(true) }, "Continue to Tier 3 →")
+            : e("button", { onClick: () => { setBoundary(null); setConfirmed(false); }, style: btn(true) }, "Try Again")),
+    e(MetaBadge, { tier })
+  );
+}
+
+function Tier3({ onComplete, tier }) {
+  const [text, setText] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const wc = text.trim() === "" ? 0 : text.trim().split(/\s+/).length;
+  const minW = 10;
+  const ready = wc >= minW;
+  const checklist = [
+    { label: "Tissue layer", hint: "Which layer was damaged and what does it normally do?" },
+    { label: "Mechanism", hint: "How does damage there cause fluid or pressure changes?" },
+    { label: "Systemic effect", hint: "What does that mean for blood pressure and heart rate?" },
+  ];
+  return e("div", null,
+    e("p", { style: qStyle }, "Connect what you know about tissue structure and homeostasis to explain what is happening systemically. Use the chain: skin damage → tissue-level effect → system-level effect."),
+    e("div", { style: { padding: "12px 14px", background: "#fefce8", border: "1px solid #fde68a", borderRadius: "6px", marginBottom: "14px" } },
+      e("p", { style: { margin: "0 0 8px 0", fontSize: "11px", color: "#92400e", fontFamily: "monospace", letterSpacing: "0.06em", textTransform: "uppercase" } }, "Scaffold — Your response should address all three:"),
+      checklist.map((item, i) =>
+        e("div", { key: i, style: { display: "flex", alignItems: "flex-start", gap: "8px", marginBottom: "4px" } },
+          e("span", { style: { fontSize: "12px", color: "#b45309", fontFamily: "monospace", minWidth: "16px" } }, (i+1) + "."),
+          e("div", null,
+            e("span", { style: { fontSize: "13px", fontWeight: "600", color: "#92400e" } }, item.label + " "),
+            e("span", { style: { fontSize: "12px", color: "#a16207" } }, "— " + item.hint)))
+      )
+    ),
+    !submitted
+      ? e("div", null,
+          e("textarea", { value: text, onChange: ev => setText(ev.target.value), placeholder: "The burn damaged the papillary dermis, which contains capillary loops. This means...", style: taStyle }),
+          e("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "8px" } },
+            e("span", { style: { fontSize: "12px", fontFamily: "monospace", color: ready ? "#16a34a" : "#9ca3af" } }, wc + " / " + minW + " words minimum" + (ready ? " ✓" : "")),
+            e("button", { onClick: () => ready && setSubmitted(true), disabled: !ready, style: btn(ready) }, "Submit Reasoning")))
+      : e("div", null,
+          e("div", { style: infoBox("#eff6ff", "#bfdbfe") },
+            e("p", { style: { fontSize: "13px", color: "#1e40af", margin: 0, lineHeight: "1.6" } },
+              e("strong", null, "Response captured. "), "In a full implementation, this feeds AI-assisted rubric review: did the student trace the mechanism from damaged capillaries → plasma leak → reduced blood volume → cardiovascular compensation (tachycardia, hypotension)? Students who miss any element receive a targeted prompt — not a grade. The scaffold is removed entirely in Tier 4.")),
+          e("button", { onClick: onComplete, style: btn(true) }, "Continue to Tier 4 →")),
+    e(MetaBadge, { tier })
+  );
+}
+
+function Tier4({ tier }) {
+  const [text, setText] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const wc = text.trim() === "" ? 0 : text.trim().split(/\s+/).length;
+  const ready = wc >= 8;
+  const rubric = ["Identifies structural layers affected and their normal functions", "Explains mechanism connecting tissue damage to fluid and cardiovascular changes", "Uses correct anatomical and physiological terminology", "Communicates clearly to a professional audience"];
+  return e("div", null,
+    e("p", { style: qStyle }, "Write a 3–5 sentence handoff note communicating the tissue-level mechanisms driving this patient's systemic changes. Use anatomically precise language a health professional would use."),
+    e("div", { style: { marginBottom: "16px" } },
+      e("p", { style: { fontSize: "11px", fontFamily: "monospace", color: "#6b7280", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "8px" } }, "Assessment Criteria — visible during instruction, blind on exam"),
+      rubric.map((item, i) =>
+        e("div", { key: i, style: { display: "flex", alignItems: "flex-start", gap: "8px", marginBottom: "6px" } },
+          e("span", { style: { width: "18px", height: "18px", borderRadius: "50%", background: "#dbeafe", color: "#1e40af", fontSize: "10px", fontWeight: "700", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontFamily: "monospace" } }, i+1),
+          e("span", { style: { fontSize: "13px", color: "#374151", lineHeight: "1.5" } }, item))
+      )
+    ),
+    !submitted
+      ? e("div", null,
+          e("textarea", { value: text, onChange: ev => setText(ev.target.value), placeholder: "Patient presents with partial-thickness burns to the left forearm and hand. Damage to the stratum corneum and epidermis, with involvement of the papillary dermis, has compromised...", style: { ...taStyle, minHeight: "140px" } }),
+          e("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "8px" } },
+            e("span", { style: { fontSize: "12px", fontFamily: "monospace", color: ready ? "#16a34a" : "#9ca3af" } }, wc + " words" + (ready ? " ✓" : "")),
+            e("button", { onClick: () => ready && setSubmitted(true), disabled: !ready, style: btn(ready) }, "Submit Handoff Note")))
+      : e("div", { style: { padding: "20px", background: "linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)", borderRadius: "10px", border: "1px solid #bfdbfe" } },
+          e("p", { style: { fontSize: "14px", fontWeight: "700", color: "#1e40af", marginBottom: "10px" } }, "✓ Learning Task Complete"),
+          e("p", { style: { fontSize: "13px", color: "#374151", lineHeight: "1.7", marginBottom: "12px" } }, "This student just performed a task a CNA, EMT, or medical assistant does on every shift. The anatomy and physiology was not assessed in isolation — it was assessed ", e("em", null, "in use"), ", in a professional context, with decreasing support across four tiers."),
+          e("div", { style: { padding: "12px 14px", background: "white", borderRadius: "8px", border: "1px solid #bfdbfe" } },
+            e("p", { style: { fontSize: "13px", color: "#1e40af", lineHeight: "1.6", margin: 0, fontStyle: "italic" } }, '"This is what Career Kickstart assessment looks like when 4CID is built into the course framework — not retrofitted as a project at the end. The question is not whether AP A&P can do this. It is whether we build the framework to require it."'))),
+    e(MetaBadge, { tier })
+  );
+}
+
+function App() {
+  const [tier, setTier] = useState(null);
+  const [started, setStarted] = useState(false);
+  const current = tier ? TIERS[tier - 1] : null;
+
+  // Overview / landing screen
+  if (!started) {
+    return e("div", { style: { minHeight: "100vh", background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" } },
+      e("div", { style: { maxWidth: "560px", width: "100%" } },
+        e("div", { style: { display: "flex", alignItems: "center", gap: "10px", marginBottom: "24px" } },
+          e("div", { style: { width: "36px", height: "36px", background: "#1e40af", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center" } },
+            e("span", { style: { color: "white", fontSize: "14px", fontWeight: "800", fontFamily: "monospace" } }, "AP")),
+          e("div", null,
+            e("p", { style: { margin: 0, fontSize: "11px", color: "#6b7280", fontFamily: "monospace", letterSpacing: "0.1em", textTransform: "uppercase" } }, "Career Kickstart"),
+            e("p", { style: { margin: 0, fontSize: "13px", color: "#1f2937", fontWeight: "600" } }, "AP Anatomy & Physiology"))),
+        e("h1", { style: { fontSize: "24px", fontWeight: "700", color: "#0f172a", lineHeight: "1.2", marginBottom: "8px", fontFamily: "Georgia, serif" } }, "Unit 2 Learning Task: Burn Patient Case"),
+        e("p", { style: { fontSize: "13px", color: "#64748b", lineHeight: "1.6", marginBottom: "4px" } }, "Designed using the ", e("strong", null, "4CID Model"), " — a research-based framework for complex learning that organizes instruction around whole professional tasks with decreasing scaffolding, rather than isolated content sequences."),
+        // Tier cards — clickable to jump directly
+        e("div", { style: { display: "flex", flexDirection: "column", gap: "8px", margin: "20px 0" } },
+          TIERS.map(t => e("div", {
+            key: t.id,
+            onClick: () => { setStarted(true); setTier(t.id); },
+            style: { display: "flex", alignItems: "center", gap: "12px", padding: "12px 14px", background: "white", borderRadius: "10px", border: "1px solid #e5e7eb", cursor: "pointer", transition: "box-shadow 0.15s" },
+            onMouseEnter: ev => ev.currentTarget.style.boxShadow = "0 0 0 2px #1e40af",
+            onMouseLeave: ev => ev.currentTarget.style.boxShadow = "none"
+          },
+            e("div", { style: { width: "30px", height: "30px", borderRadius: "50%", background: "#dbeafe", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } },
+              e("span", { style: { fontSize: "13px", fontWeight: "700", color: "#1e40af", fontFamily: "monospace" } }, t.id)),
+            e("div", { style: { flex: 1 } },
+              e("p", { style: { margin: 0, fontSize: "13px", fontWeight: "600", color: "#1f2937" } }, t.sublabel),
+              e("p", { style: { margin: 0, fontSize: "11px", color: "#6b7280", fontFamily: "monospace" } }, t.fourCID)),
+            e("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+              e("div", { style: { width: "8px", height: "8px", borderRadius: "50%", background: t.scaffoldColor } }),
+              e("span", { style: { fontSize: "11px", color: "#94a3b8", fontFamily: "monospace" } }, "→"))
+          ))
+        ),
+        e("button", { onClick: () => { setStarted(true); setTier(1); }, style: { width: "100%", padding: "14px", borderRadius: "8px", border: "none", background: "#1e40af", color: "white", cursor: "pointer", fontSize: "15px", fontWeight: "700", marginBottom: "16px" } }, "Begin Case from Tier 1 →"),
+        e("p", { style: { textAlign: "center", fontSize: "11px", color: "#cbd5e1", fontFamily: "monospace", letterSpacing: "0.08em" } }, "Mari Nazary · marinazary.com")
+      )
+    );
+  }
+
+  // Nav bar helpers
+  const goBack = () => {
+    if (tier === 1) { setStarted(false); setTier(null); }
+    else setTier(tier - 1);
+  };
+
+  return e("div", { style: { minHeight: "100vh", background: "#f8fafc", padding: "24px" } },
+    e("div", { style: { maxWidth: "640px", margin: "0 auto" } },
+
+      // Top nav
+      e("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "20px" } },
+        // Left: back + logo
+        e("div", { style: { display: "flex", alignItems: "center", gap: "10px" } },
+          e("button", { onClick: goBack, style: { ...ghostBtn, padding: "7px 12px", fontSize: "13px", display: "flex", alignItems: "center", gap: "4px" } },
+            e("span", null, "←"), tier === 1 ? " Overview" : " Tier " + (tier - 1)),
+          e("div", { style: { width: "1px", height: "20px", background: "#e2e8f0" } }),
+          e("div", { style: { width: "28px", height: "28px", background: "#1e40af", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center" } },
+            e("span", { style: { color: "white", fontSize: "11px", fontWeight: "800", fontFamily: "monospace" } }, "AP")),
+          e("span", { style: { fontSize: "12px", color: "#6b7280", fontFamily: "monospace", letterSpacing: "0.06em", textTransform: "uppercase" } }, "Unit 2 · Burn Case")),
+
+        // Right: clickable tier dots
+        e("div", { style: { display: "flex", gap: "6px", alignItems: "center" } },
+          TIERS.map(t => e("button", {
+            key: t.id,
+            onClick: () => setTier(t.id),
+            title: "Jump to Tier " + t.id + ": " + t.sublabel,
+            style: { width: "30px", height: "30px", borderRadius: "50%", background: t.id < tier ? "#1e40af" : t.id === tier ? "#dbeafe" : "#f1f5f9", border: t.id === tier ? "2px solid #1e40af" : t.id < tier ? "2px solid #1e40af" : "2px solid #e2e8f0", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s" },
+            onMouseEnter: ev => { if (t.id !== tier) ev.currentTarget.style.borderColor = "#1e40af"; },
+            onMouseLeave: ev => { ev.currentTarget.style.borderColor = t.id === tier ? "#1e40af" : t.id < tier ? "#1e40af" : "#e2e8f0"; }
+          },
+            e("span", { style: { fontSize: "11px", fontWeight: "700", color: t.id <= tier ? "#1e40af" : "#9ca3af", fontFamily: "monospace" } }, t.id)))
+        )
+      ),
+
+      // Scaffold bar
+      e("div", { style: { marginBottom: "16px" } },
+        e("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: "5px" } },
+          e("span", { style: { fontSize: "11px", fontFamily: "monospace", color: "#6b7280", letterSpacing: "0.08em", textTransform: "uppercase" } }, "Scaffold Level"),
+          e("span", { style: { fontSize: "11px", fontFamily: "monospace", color: current.scaffoldColor } }, current.scaffold)),
+        e("div", { style: { display: "flex", gap: "4px" } },
+          TIERS.map(t => e("div", { key: t.id, style: { flex: 1, height: "4px", borderRadius: "2px", background: t.id <= tier ? current.scaffoldColor : "#e5e7eb" } })))
+      ),
+
+      // Main card
+      e("div", { style: { background: "white", borderRadius: "12px", border: "1px solid #e5e7eb", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.06)" } },
+        e("div", { style: { padding: "16px 20px", background: "#0f172a" } },
+          e("p", { style: { margin: "0 0 4px 0", fontSize: "11px", color: "#94a3b8", fontFamily: "monospace", letterSpacing: "0.1em", textTransform: "uppercase" } }, current.icon + " Clinical Scenario"),
+          e("p", { style: { margin: 0, fontSize: "15px", color: "white", lineHeight: "1.55" } }, current.intro)),
+        e("div", { style: { padding: "20px" } },
+          tier === 1 && e(Tier1, { onComplete: () => setTier(2), tier: current }),
+          tier === 2 && e(Tier2, { onComplete: () => setTier(3), tier: current }),
+          tier === 3 && e(Tier3, { onComplete: () => setTier(4), tier: current }),
+          tier === 4 && e(Tier4, { tier: current })
+        )
+      ),
+
+      // Footer
+      e("div", { style: { marginTop: "16px", display: "flex", justifyContent: "space-between" } },
+        e("span", { style: { fontSize: "11px", color: "#cbd5e1", fontFamily: "monospace" } }, "4CID · Real-World Task Transfer"),
+        e("span", { style: { fontSize: "11px", color: "#cbd5e1", fontFamily: "monospace" } }, "Mari Nazary · marinazary.com"))
+    )
+  );
+}
+
+ReactDOM.render(e(App), document.getElementById("root"));
+</script>
+</body>
+</html>
